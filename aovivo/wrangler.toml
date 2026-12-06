@@ -1,0 +1,28 @@
+# Ao vivo: posição da PS-MGJ (ADS-B) para a aba Planejamento. Worker separado do
+# recebedor de notas (envio/), que tem outro modelo de segurança.
+#
+# Publicação, de dentro desta pasta (contas/aovivo):
+#   npx wrangler kv namespace create RASTRO   (só na 1ª vez; copie o id para baixo)
+#   npx wrangler deploy
+#
+# Nada aqui é segredo: os dados de ADS-B são públicos. Este arquivo vai para o repositório público.
+
+name = "heli-ao-vivo"
+main = "worker.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "RASTRO"
+id = "63eeedf10da74cb8b7c05f92f47aac0c"
+
+# procura a aeronave a cada minuto
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+# depois desta data o cron para de consultar (o rastro continua disponível)
+ATE = "2027-03-31"
+
+[observability]
+enabled = true

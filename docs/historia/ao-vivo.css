@@ -1,0 +1,58 @@
+/* Camada "ao vivo": posição real (ADS-B) e rastro no mapa da rota. Verde = sinal agora; laranja = sem sinal. */
+:root { --vivo: #4ec9a0; }
+
+/* no mapa */
+.mapa .rastro-vivo { fill: none; stroke: var(--vivo); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; opacity: .9; }
+.mapa .rastro-falha { fill: none; stroke: var(--vivo); stroke-width: 1.4; stroke-dasharray: 3 5; vector-effect: non-scaling-stroke; opacity: .55; }
+.mapa .vivo-disco { fill: rgba(78, 201, 160, .2); stroke: var(--vivo); stroke-width: 1.2; }
+.mapa .vivo-seta path { fill: var(--vivo); stroke: #062118; stroke-width: .8; stroke-linejoin: round; }
+.mapa .vivo-pulso { fill: none; stroke: var(--vivo); stroke-width: 1.2; animation: pulso 2s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+.mapa .vivo-rot { font-size: 10px; font-weight: 700; letter-spacing: .12em; fill: var(--vivo); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.mapa .vivo-marca.velho .vivo-pulso { display: none; }
+.mapa .vivo-marca.velho .vivo-disco { fill: rgba(232, 130, 90, .15); stroke: var(--warn); stroke-dasharray: 2 2; }
+.mapa .vivo-marca.velho .vivo-seta path { fill: var(--warn); }
+.mapa .vivo-marca.velho .vivo-rot { fill: var(--warn); letter-spacing: .04em; font-weight: 600; }
+
+/* botão no cabeçalho */
+.vivo-pill { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font: inherit; font-size: 12.5px; color: var(--txt-2);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 4px 12px 4px 10px; cursor: pointer; }
+.vivo-pill + .quem { margin-left: 0; }
+.vivo-pill:hover, .vivo-pill.on { border-color: var(--txt-3); color: var(--txt); }
+.vivo-pill i, .vivo-tit i { width: 8px; height: 8px; border-radius: 50%; background: var(--txt-3); flex: none; }
+.vivo-pill.vivo { color: var(--txt); border-color: rgba(78, 201, 160, .45); }
+.vivo-pill.vivo i, .vivo-tit i.vivo { background: var(--vivo); box-shadow: 0 0 0 0 rgba(78, 201, 160, .6); animation: vivo-pisca 1.6s ease-out infinite; }
+.vivo-pill.sem-sinal { border-color: rgba(232, 130, 90, .4); }
+.vivo-pill.sem-sinal i, .vivo-tit i.sem-sinal { background: var(--warn); }
+.vivo-pill.erro i, .vivo-tit i.erro { background: transparent; border: 1px solid var(--warn); }
+@keyframes vivo-pisca { to { box-shadow: 0 0 0 7px rgba(78, 201, 160, 0); } }
+
+/* cartão sobre o mapa */
+.vivo-cartao { position: absolute; left: 24px; top: 70px; width: 300px; z-index: 6; background: rgba(9, 13, 18, .94); backdrop-filter: blur(8px);
+  border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 12px; font-size: 13px; color: var(--txt-2); box-shadow: 0 14px 40px rgba(0, 0, 0, .45); }
+.vivo-cartao[hidden] { display: none; }
+.vivo-x { position: absolute; right: 8px; top: 6px; background: none; border: 0; color: var(--txt-3); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 6px; }
+.vivo-x:hover { color: var(--txt); }
+.vivo-cab { margin-bottom: 8px; padding-right: 20px; }
+.vivo-tit { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt); font-weight: 700; }
+.vivo-cartao p { margin: 6px 0; line-height: 1.45; }
+.vivo-cartao p b { color: var(--txt); font-weight: 600; }
+.vivo-cartao .mudo { color: var(--txt-3); font-size: 12px; }
+.vivo-num { display: flex; gap: 22px; margin: 4px 0 8px; }
+.vivo-num b { display: block; font-size: 26px; font-weight: 800; letter-spacing: -.03em; color: var(--txt); line-height: 1.1; }
+.vivo-num span { font-size: 11.5px; color: var(--txt-3); }
+.vivo-acoes { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.vivo-acoes button, .vivo-teste button { font: inherit; font-size: 12.5px; color: var(--txt); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; cursor: pointer; }
+.vivo-acoes button:hover, .vivo-teste button:hover { border-color: var(--txt-3); }
+.vivo-acoes button.on { border-color: var(--vivo); color: var(--vivo); }
+.vivo-acoes button[hidden] { display: none; }
+.vivo-teste { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.vivo-teste label { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--info); margin-bottom: 6px; }
+.vivo-teste div { display: flex; gap: 6px; }
+.vivo-teste input { flex: 1; min-width: 0; font: inherit; font-size: 13px; color: var(--txt); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; text-transform: uppercase; }
+.vivo-teste small { display: block; margin-top: 6px; font-size: 11.5px; color: var(--txt-3); line-height: 1.4; }
+.vivo-fonte { margin-top: 10px; font-size: 10.5px; color: var(--txt-3); }
+
+@media (max-width: 900px) {
+  .vivo-cartao { left: 10px; right: auto; top: 10px; width: calc(100vw - 20px); max-width: 360px; box-sizing: border-box; }
+  .vivo-pill span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

@@ -138,6 +138,8 @@
       const desl = r.width > 900 ? (opcoes.deslocX || 0) : 0;
       let lat, lon, larg, x, y;
       if (nome === 'segue') { const p = pontoNaRota(i); larg = 24; x = p.x; y = p.y; }
+      // câmera livre: { lat, lon, larg } (ex.: seguir a posição ao vivo)
+      else if (typeof nome === 'object') { ({ lat, lon, larg } = nome); [x, y] = xy(lat, lon); }
       else {
         [lat, lon, larg] = CAMS[nome] || CAMS.geral;
         [x, y] = xy(lat, lon);
