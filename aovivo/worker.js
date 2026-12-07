@@ -18,7 +18,9 @@ const API = 'https://api.adsb.lol/v2';
 const PSMGJ = 'PSMGJ';
 let PADRAO = PSMGJ; // env.ALVO troca o alvo acompanhado (só para teste local: wrangler dev --var ALVO:GLO2117)
 // Códigos de transponder (ICAO 24 bits) que já soubermos ser da PS-MGJ, ex.: o americano de fábrica.
-const HEX_CONHECIDOS = [];
+// e4a79c: visto na decolagem de Piney Flats em 07/12/2026 com a identificação "CFOFE" (não "PSMGJ"),
+// código brasileiro, categoria helicóptero, rumo sul.
+const HEX_CONHECIDOS = ['e4a79c'];
 const BRASIL = [0xe40000, 0xe7ffff]; // faixa de códigos de transponder do Brasil
 const MAX_PONTOS = 20000;
 const ORIGENS = ['https://notas.helieagle.com.br', 'https://portal.helieagle.com.br', 'http://127.0.0.1:8780'];
