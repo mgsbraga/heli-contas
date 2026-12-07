@@ -50,6 +50,23 @@ svg.mapa { display: block; width: 100%; height: 100%; --k: .2; }
 .mapa .pt-c { r: calc(var(--k) * 3px); fill: var(--bg); stroke: #4a6580; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .mapa .pt.passou .pt-c { fill: var(--ouro); stroke: var(--ouro); }
 .mapa .pt.chave .pt-c { r: calc(var(--k) * 4.5px); }
+/* etiqueta dos locais de pouso (passar o mouse / tocar) */
+.mapa .pt { cursor: pointer; }
+.mapa .pt-alvo { r: calc(var(--k) * 11px); fill: transparent; pointer-events: all; }
+.mapa .pt text, .mapa .heli, .mapa .extras, .mapa .ao-vivo { pointer-events: none; }
+.mapa .pt:hover .pt-c { stroke: var(--ouro-claro); stroke-width: 2.5; }
+.mapa-dica { position: absolute; left: 0; top: 0; z-index: 8; pointer-events: none; min-width: 170px; max-width: 260px; padding: 9px 12px 10px;
+  background: rgba(9, 13, 18, .96); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  font-size: 12.5px; line-height: 1.4; color: var(--txt-2); }
+.mapa-dica[hidden] { display: none; }
+.mapa-dica .md-cab { display: flex; align-items: baseline; gap: 8px; }
+.mapa-dica .md-cab b { color: var(--txt); font-size: 14px; font-weight: 600; }
+.mapa-dica .md-cod { font-family: var(--mono); font-size: 11.5px; color: var(--ouro); letter-spacing: .04em; }
+.mapa-dica .md-onde { margin-top: 1px; }
+.mapa-dica .md-dia { margin-top: 6px; color: var(--txt-2); }
+.mapa-dica .md-dia b { color: var(--ouro-claro); font-family: var(--mono); font-weight: 600; }
+.mapa-dica .md-obs { margin-top: 4px; color: var(--ouro-claro); }
+.mapa-dica .md-mudo { margin-top: 4px; font-size: 11.5px; color: var(--txt-3); }
 .mapa .pt.aprox .pt-c { stroke-dasharray: 2 2; }
 .mapa .pt-t, .mapa .pt-cod { font-size: calc(var(--k) * 11px); fill: var(--txt-2); paint-order: stroke; stroke: var(--bg); stroke-width: calc(var(--k) * 3px); }
 .mapa .pt-t { transform: translate(calc(var(--k) * 8px), calc(var(--k) * 4px)); }

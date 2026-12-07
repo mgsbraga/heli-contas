@@ -101,15 +101,52 @@
       if (jaDesenhado[p.cod]) return jaDesenhado[p.cod]; // mesma parada duas vezes na rota
       const [x, y] = pts[i];
       const g = el('g', { class: 'pt' + (p.aprox ? ' aprox' : '') + (['89TN', 'SBVT', 'HPRK', 'SBJR'].includes(p.cod) ? ' chave' : ''), transform: `translate(${x} ${y})` }, gPts);
+      el('circle', { class: 'pt-alvo' }, g); // área de mouse maior que o ponto (etiqueta ao passar o mouse)
       el('circle', { class: 'pt-c' }, g);
       const t = el('text', { class: 'pt-t' }, g);
       t.textContent = p.nome === p.cod ? p.cod : p.nome;
       const c = el('text', { class: 'pt-cod' }, g);
       c.textContent = p.cod === 'HPRK' ? 'SP' : p.cod;
-      const tt = el('title', {}, g); tt.textContent = `${p.cod} · ${p.nome}, ${p.onde}${p.aprox ? ' (posição aproximada)' : ''}`;
+      g.dataset.i = i;
       jaDesenhado[p.cod] = g;
       return g;
     });
+
+    // etiqueta do local de pouso: aparece ao passar o mouse (ou tocar, no celular)
+    const dica = document.createElement('div');
+    dica.className = 'mapa-dica'; dica.hidden = true;
+    svg.parentNode.appendChild(dica);
+    const escD = (v) => String(v ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    let dicaDe = null;
+    function mostrarDica(g, ev) {
+      const p = R[+g.dataset.i];
+      const vezes = R.filter((q) => q.cod === p.cod).length;
+      const saida = p.obs === 'saída';
+      const quando = p.dia ? `${saida ? 'Saída' : 'Chegada prevista'} <b>${escD(p.dia)}</b>` : '';
+      dica.innerHTML = `<div class="md-cab"><span class="md-cod">${escD(p.cod === 'HPRK' ? 'SP' : p.cod)}</span><b>${escD(p.nome === p.cod ? p.onde : p.nome)}</b></div>
+        ${p.nome === p.cod ? '' : `<div class="md-onde">${escD(p.onde)}</div>`}
+        ${quando ? `<div class="md-dia">${quando}</div>` : ''}
+        ${p.obs && !saida ? `<div class="md-obs">${escD(p.obs)}</div>` : ''}
+        ${vezes > 1 ? `<div class="md-mudo">a rota passa aqui ${vezes} vezes</div>` : ''}
+        ${p.aprox ? '<div class="md-mudo">posição aproximada no mapa</div>' : ''}`;
+      dica.hidden = false; dicaDe = g;
+      moverDica(ev);
+    }
+    function moverDica(ev) {
+      if (dica.hidden) return;
+      const r = svg.parentNode.getBoundingClientRect(), w = dica.offsetWidth, h = dica.offsetHeight;
+      let x = ev.clientX - r.left + 14, y = ev.clientY - r.top + 14;
+      if (x + w > r.width - 8) x = ev.clientX - r.left - w - 14;
+      if (y + h > r.height - 8) y = ev.clientY - r.top - h - 14;
+      dica.style.transform = `translate(${Math.max(8, x)}px, ${Math.max(8, y)}px)`;
+    }
+    const esconderDica = () => { dica.hidden = true; dicaDe = null; };
+    gPts.addEventListener('pointerover', (ev) => { const g = ev.target.closest('.pt'); if (g && g !== dicaDe) mostrarDica(g, ev); });
+    gPts.addEventListener('pointermove', moverDica);
+    gPts.addEventListener('pointerout', (ev) => { if (ev.pointerType === 'mouse' && !ev.relatedTarget?.closest?.('.pt')) esconderDica(); });
+    // toque: tocar no ponto mostra; tocar fora esconde
+    svg.addEventListener('click', (ev) => { const g = ev.target.closest('.pt'); if (g) mostrarDica(g, ev); else esconderDica(); });
+    addEventListener('scroll', esconderDica, { passive: true });
 
     // marcadores extras (ex.: decisões no protótipo B)
     const gExtra = el('g', { class: 'extras' }, svg);

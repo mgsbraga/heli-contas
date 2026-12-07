@@ -4,8 +4,15 @@
   const { CAP, ROTA, REGUA } = window.H;
   const esc = window.UI.esc;
 
-  const paradas = (a, b) => ROTA.slice(Math.ceil(a) + (a === 0 ? 0 : 1), Math.floor(b) + 1)
-    .map((p) => `<span>${p.cod}<em>${esc(p.nome === p.cod ? p.onde : p.nome)}</em></span>`).join('');
+  // Paradas de um capítulo; as que têm data ("dia") saem agrupadas por dia, com a data na frente.
+  const parada = (p) => `<span${p.obs ? ` title="${esc(p.obs)}"` : ''}>${p.cod}<em>${esc(p.nome === p.cod ? p.onde : p.nome)}</em>${p.obs ? `<small>${esc(p.obs)}</small>` : ''}</span>`;
+  const paradas = (a, b) => {
+    const lista = ROTA.slice(Math.ceil(a) + (a === 0 ? 0 : 1), Math.floor(b) + 1);
+    if (!lista.some((p) => p.dia)) return `<div class="paradas">${lista.map(parada).join('')}</div>`;
+    const grupos = [];
+    lista.forEach((p) => { const g = grupos[grupos.length - 1]; if (g && g.dia === p.dia) g.ps.push(p); else grupos.push({ dia: p.dia, ps: [p] }); });
+    return `<div class="paradas por-dia">${grupos.map((g) => `<div class="dia-linha"><b class="dia${g.dia ? '' : ' sem'}">${g.dia ? esc(g.dia) : 'a definir'}</b><div class="paradas-dia">${g.ps.map(parada).join('')}</div></div>`).join('')}</div>`;
+  };
 
   /** Cartão enxuto de um capítulo (sem decisões; cada variação põe as suas). */
   function cartao(c, extra = '') {
@@ -16,7 +23,7 @@
       <h2>${c.id === 'abertura' ? 'Do Tennessee<br>a <span>Jacarepaguá</span>' : esc(c.titulo)}</h2>
       <p class="txt">${window.UI.datas(esc(c.texto))}</p>
       ${c.numeros ? `<div class="numeros-grandes">${c.numeros.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>` : ''}
-      ${c.regiao ? `<div class="paradas">${paradas(c.rota[0], c.rota[1])}</div>` : ''}
+      ${c.regiao ? paradas(c.rota[0], c.rota[1]) : ''}
       ${c.nota ? `<div class="nota">${esc(c.nota)}</div>` : ''}
       ${c.roteiro ? `<div class="roteiro-box"><div class="passos-cab">Roteiro da entrega</div><ol class="roteiro">${c.roteiro.map(([t, d]) => `<li><div><b>${esc(t)}</b>${d ? ` <span>· ${esc(d)}</span>` : ''}</div></li>`).join('')}</ol></div>` : ''}
       ${(c.div || []).map(window.UI.divergencia).join('')}
@@ -95,8 +102,8 @@
         if (palcoAtual) palco.classList.add(palcoAtual);
       }
       const n = Math.min(ROTA.length - 2, Math.floor(rota + 1e-6)), resto = rota - n;
-      if (a !== b && resto > 0.04 && resto < 0.96) hudT.innerHTML = `trecho <b>${n + 1}</b> · ${ROTA[n].cod} → <b>${ROTA[n + 1].cod}</b> · ${esc(ROTA[n + 1].onde)}`;
-      else { const q = ROTA[Math.round(rota)]; hudT.innerHTML = `<b>${q.cod}</b> · ${esc(q.nome)}, ${esc(q.onde)}`; }
+      if (a !== b && resto > 0.04 && resto < 0.96) hudT.innerHTML = `trecho <b>${n + 1}</b> · ${ROTA[n].cod} → <b>${ROTA[n + 1].cod}</b> · ${esc(ROTA[n + 1].onde)}${ROTA[n + 1].dia ? ` · <b>${esc(ROTA[n + 1].dia)}</b>` : ''}`;
+      else { const q = ROTA[Math.round(rota)]; hudT.innerHTML = `<b>${q.cod}</b> · ${esc(q.nome)}, ${esc(q.onde)}${q.dia ? ` · <b>${esc(q.dia)}</b>` : ''}`; }
 
       const prox = passos[i + 1] ? CAP[passos[i + 1].ci].mes : c.mes;
       const m = c.mes + (prox - c.mes) * (encaixe && !anda(passo) ? 0 : p);
