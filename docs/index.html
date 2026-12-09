@@ -156,6 +156,10 @@
   #quadroHistoria { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: var(--bg); display: none; }
   body.na-historia { overflow: hidden; }
   body.na-historia #quadroHistoria { display: block; }
+  /* aba Ao vivo: acompanhamento da aeronave (aovivo/aovivo.html), outro iframe em tela cheia */
+  #quadroAoVivo { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 50; background: var(--bg); display: none; }
+  body.na-aovivo { overflow: hidden; }
+  body.na-aovivo #quadroAoVivo { display: block; }
 
   /* KPIs */
   .kpis {
@@ -375,7 +379,7 @@
       <span class="org" id="appOrg"></span>
       <span class="scope" id="appScope"></span>
       <nav class="abas" id="abas" hidden>
-        <a data-aba="contas" class="on">Contas</a><a data-aba="planejamento">Planejamento</a><a data-aba="decisoes">Decisões</a>
+        <a data-aba="contas" class="on">Contas</a><a data-aba="planejamento">Planejamento</a><a data-aba="decisoes">Decisões</a><a data-aba="aovivo">Ao vivo</a>
       </nav>
       <span class="spacer"></span>
       <span class="stamp" id="appStamp"></span>
@@ -574,8 +578,10 @@ $('#btnSair').addEventListener('click', sair);
 // Planejamento e Decisões: a história da vinda da aeronave (DADOS.historia), que só existe no
 // ledger completo. Roda em historia/historia.html, num iframe, e recebe os dados já decifrados.
 
-const ABAS = ['contas', 'planejamento', 'decisoes'];
+const ABAS = ['contas', 'planejamento', 'decisoes', 'aovivo'];
 let quadro = null, quadroPronto = null;
+// Ao vivo: acompanhamento da PS-MGJ (mapa com a rota planejada e o rastro real), em outro iframe
+let quadroVivo = null, quadroVivoPronto = null;
 
 const temHistoria = () => ESCOPO === 'total' && !!DADOS?.historia;
 const abaDoEndereco = () => {
@@ -589,21 +595,37 @@ function abrirQuadro() {
   quadro.id = 'quadroHistoria';
   quadro.title = 'Planejamento e decisões';
   quadroPronto = new Promise((ok) => quadro.addEventListener('load', ok, { once: true }));
-  quadro.src = 'historia/historia.html?v=d7d7e3ad70';
+  quadro.src = 'historia/historia.html?v=3c4b883eb4';
   document.body.appendChild(quadro);
   return quadroPronto;
+}
+
+function abrirQuadroVivo() {
+  if (quadroVivoPronto) return quadroVivoPronto;
+  quadroVivo = document.createElement('iframe');
+  quadroVivo.id = 'quadroAoVivo';
+  quadroVivo.title = 'Ao vivo';
+  quadroVivoPronto = new Promise((ok) => quadroVivo.addEventListener('load', ok, { once: true }));
+  quadroVivo.src = 'aovivo/aovivo.html?v=c5420ef66f';
+  document.body.appendChild(quadroVivo);
+  return quadroVivoPronto;
 }
 
 async function aplicarAba() {
   const aba = abaDoEndereco();
   document.querySelectorAll('#abas a').forEach((a) => a.classList.toggle('on', a.dataset.aba === aba));
-  if (aba === 'contas') { document.body.classList.remove('na-historia'); return; }
-  document.body.classList.add('na-historia');
+  document.body.classList.toggle('na-historia', aba === 'planejamento' || aba === 'decisoes');
+  document.body.classList.toggle('na-aovivo', aba === 'aovivo');
+  if (aba === 'contas') return;
+  const cab = { org: $('#appOrg').textContent, quem: $('#appScope').textContent, stamp: $('#appStamp').textContent };
+  if (aba === 'aovivo') {
+    await abrirQuadroVivo();
+    await quadroVivo.contentWindow.iniciar({ historia: DADOS.historia, cab });
+    quadroVivo.contentWindow.focus();
+    return;
+  }
   await abrirQuadro();
-  await quadro.contentWindow.iniciar({
-    historia: DADOS.historia, aba,
-    cab: { org: $('#appOrg').textContent, quem: $('#appScope').textContent, stamp: $('#appStamp').textContent },
-  });
+  await quadro.contentWindow.iniciar({ historia: DADOS.historia, aba, cab });
   quadro.contentWindow.focus();
 }
 

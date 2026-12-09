@@ -67,6 +67,7 @@ docs/
   index.html          visualizador (código, sem dado nenhum)
   crypto.mjs          rotinas de cifra
   historia/           abas Planejamento e Decisões (código e mapa, sem dado nenhum)
+  aovivo/             aba Ao vivo (acompanhamento da aeronave; código, sem dado nenhum)
   data/
     meta.json         nome da operação, data do build e um envelope cifrado por usuário
     ledger.enc        ledger completo      → abre com login de nível total
@@ -326,6 +327,10 @@ Quem entra com login **total** vê, além de **Contas**, duas abas no cabeçalho
   capítulo, o que já está feito, o que está em andamento e o que falta. Cada giro da roda do mouse
   avança um capítulo; no celular a rolagem é livre.
 - **Decisões** — as decisões em aberto (com prazo e opções) e as pendências, na ordem em que vencem.
+- **Ao vivo** — acompanhamento da PS-MGJ no estilo do ADS-B Exchange: mapa com a rota planejada
+  (tracejada, com a data de cada parada), o rastro real em verde e a posição atual, mais um painel com
+  altitude, velocidade e o plano por dia. Código em `docs/aovivo/` (cópia de `07_Prototipos/acompanhamento/`),
+  posição e rastro do Worker `aovivo/` (dado público de ADS-B); a rota vem do ledger, como no Planejamento.
 
 O conteúdo fica no próprio ledger, no campo `historia` (rota, capítulos, decisões e passos). Sai
 cifrado dentro do `ledger.enc`, nunca no `resumo.enc`: um login de resumo não vê as abas nem

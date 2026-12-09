@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Ao vivo</title>
+<!-- Aba "Ao vivo" do site de contas: acompanhamento da PS-MGJ no estilo do ADS-B Exchange (rota planejada +
+     rastro real + posição). Esta página não tem dados próprios: roda dentro do site (iframe) e recebe a rota
+     já decifrada da página principal, por iniciar(). Posição e rastro vêm do Worker heli-ao-vivo (dado público).
+     Código vindo de 07_Prototipos/acompanhamento/ (acompanhamento.js/.css são cópias de lá). -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="acompanhamento.css?v=0bfb750505">
+<style>
+  :root { --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header.top { position: fixed; top: 0; left: 0; right: 0; z-index: 1100; background: #0a0e13; border-bottom: 1px solid #18222d; font: 400 14px/1.55 var(--sans); }
+  .top-inner { max-width: 1180px; margin: 0 auto; padding: 18px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .top .mark { width: 26px; height: 26px; color: #f2a950; flex-shrink: 0; }
+  .top .org { font-weight: 600; font-size: 14.5px; letter-spacing: -0.01em; color: #e4ecf4; }
+  .top .scope { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em; padding: 3px 8px; border-radius: 20px; border: 1px solid #7a5827; color: #f2a950; }
+  .top .abas { display: flex; gap: 2px; margin-left: 6px; }
+  .top .abas a { color: #94a5b8; text-decoration: none; font-size: 13.5px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  .top .abas a:hover { color: #e4ecf4; }
+  .top .abas a.on { color: #e4ecf4; background: #161f29; }
+  .top .spacer { flex: 1; }
+  .top .stamp { font-size: 11.5px; color: #5f7186; }
+  .top .sair { font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; background: transparent; color: #94a5b8; border: 1px solid #1f2b38; border-radius: 8px; padding: 10px 18px; }
+  .top .sair:hover { color: #e4ecf4; border-color: #5f7186; }
+  @media (max-width: 760px) {
+    .top-inner { padding: 12px 16px; gap: 10px; }
+    .top .stamp { display: none; }
+    .top .abas { order: 9; width: 100%; margin: 0; }
+    .top .sair { padding: 7px 12px; }
+  }
+  .falha { color: #94a5b8; font: 15px/1.5 var(--sans); max-width: 520px; margin: 140px auto; padding: 0 24px; }
+</style>
+</head>
+<body>
+<div id="mapa" aria-label="Mapa do traslado"></div>
+<div class="topo">
+  <div class="marca">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M6 12h36M24 12v5"/><path d="M13 22h16a5 5 0 0 1 5 5v4H18a5 5 0 0 1-5-5v-4Z"/><path d="M34 27h6l-3 4h-3M16 31v5M13 36h8"/></svg>
+    <div><b>Traslado PS-MGJ</b><span>Piney Flats → Jacarepaguá</span></div>
+  </div>
+  <span class="estado aguardando" id="estado"><i></i><span>conectando…</span></span>
+</div>
+<aside class="painel" id="painel">
+  <button class="painel-alca" id="alca" type="button" aria-label="Recolher ou abrir o painel"></button>
+  <div class="painel-corpo" id="painelCorpo"></div>
+</aside>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+  const escH = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const carregar = (src) => new Promise((ok, erro) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => erro(new Error('não carregou ' + src));
+    document.body.appendChild(s);
+  });
+  // altura do cabeçalho → o mapa e o painel começam logo abaixo dele
+  const medirTopo = () => {
+    const h = document.querySelector('header.top')?.offsetHeight || 0;
+    document.documentElement.style.setProperty('--topo', h + 'px');
+  };
+
+  window.iniciar = async (dados) => {
+    if (window.H) { medirTopo(); window.ACOMPANHAMENTO?.reajustar(); return; }
+    try {
+      const historia = JSON.parse(JSON.stringify(dados.historia));
+      window.H = { ...historia, IDX: Object.fromEntries(historia.ROTA.map((p, i) => [p.cod, i])) };
+      cabecalho(dados.cab || {});
+      medirTopo();
+      addEventListener('resize', medirTopo);
+      await carregar('acompanhamento.js?v=694e1efe19');
+    } catch (e) {
+      console.error(e);
+      document.body.innerHTML = '<p class="falha">Não foi possível montar o acompanhamento nesta página. Recarregue o site e tente de novo.</p>';
+    }
+  };
+
+  function cabecalho(cab) {
+    document.body.insertAdjacentHTML('afterbegin', `<header class="top"><div class="top-inner">
+      <svg class="mark" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 12h36M24 12v5"/><path d="M13 22h16a5 5 0 0 1 5 5v4H18a5 5 0 0 1-5-5v-4Z"/><path d="M34 27h6l-3 4h-3M16 31v5M13 36h8"/></svg>
+      <span class="org">${escH(cab.org)}</span>
+      <span class="scope">${escH(cab.quem)}</span>
+      <nav class="abas"><a data-aba="contas">Contas</a><a data-aba="planejamento">Planejamento</a><a data-aba="decisoes">Decisões</a><a data-aba="aovivo" class="on">Ao vivo</a></nav>
+      <span class="spacer"></span>
+      <span class="stamp">${escH(cab.stamp)}</span>
+      <button class="sair">Sair</button>
+    </div></header>`);
+    document.querySelectorAll('.top nav a').forEach((a) => a.addEventListener('click', () => parent.irAba(a.dataset.aba)));
+    document.querySelector('.top .sair').addEventListener('click', () => parent.sair());
+  }
+</script>
+</body>
+</html>
