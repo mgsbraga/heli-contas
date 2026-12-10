@@ -1,7 +1,8 @@
 /**
  * Ao vivo — Cloudflare Worker.
  *
- * Acompanha a PS-MGJ pelo sinal ADS-B (adsb.lol, antenas voluntárias) e guarda o rastro,
+ * Acompanha a PS-MGJ pelo sinal ADS-B (adsb.lol e, quando ele não acha, adsb.fi; duas redes de
+ * antenas voluntárias) e guarda o rastro,
  * para a aba Planejamento mostrar onde o helicóptero está e por onde já passou.
  *
  *  - A cada minuto (cron) procura a aeronave e, se houver posição nova, grava no KV RASTRO.
@@ -14,7 +15,13 @@
  * Publicação: ver wrangler.toml.
  */
 
-const API = 'https://api.adsb.lol/v2';
+// Redes de ADS-B consultadas, em ordem: a segunda só entra quando a primeira não acha a aeronave
+// (são antenas voluntárias diferentes; no Caribe uma pode ver o que a outra perde).
+// adsb.fi pede no máximo 1 consulta por segundo e não tem busca por tipo de aeronave.
+const REDES = [
+  { nome: 'adsb.lol', base: 'https://api.adsb.lol/v2', porTipo: true, espera: 0 },
+  { nome: 'adsb.fi', base: 'https://opendata.adsb.fi/api/v2', porTipo: false, espera: 1100 },
+];
 const PSMGJ = 'PSMGJ';
 let PADRAO = PSMGJ; // env.ALVO troca o alvo acompanhado (só para teste local: wrangler dev --var ALVO:GLO2117)
 // Códigos de transponder (ICAO 24 bits) que já soubermos ser da PS-MGJ, ex.: o americano de fábrica.
@@ -38,33 +45,59 @@ function buscasDe(alvo) {
   return b;
 }
 
-async function api(caminho) {
-  const r = await fetch(API + caminho, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; rastreio-ao-vivo)' }, cf: { cacheTtl: 10 } });
-  if (!r.ok) throw new Error(`adsb.lol respondeu ${r.status}`);
+const ultimaConsulta = {};
+async function api(rede, caminho) {
+  const falta = (ultimaConsulta[rede.nome] || 0) + rede.espera - Date.now();
+  if (falta > 0) await new Promise((ok) => setTimeout(ok, falta));
+  ultimaConsulta[rede.nome] = Date.now();
+  const r = await fetch(rede.base + caminho, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; rastreio-ao-vivo)' }, cf: { cacheTtl: 10 } });
+  if (!r.ok) throw new Error(`${rede.nome} respondeu ${r.status}`);
   return ((await r.json()).ac || []).filter((a) => a.lat != null && a.lon != null);
 }
 
 const FONTES = { hex: 'pelo código do transponder', callsign: 'pela identificação do voo', registration: 'pela matrícula' };
 
-/** Procura a aeronave. hex = código já conhecido (segue por ele primeiro). */
+/** Procura a aeronave em cada rede, em ordem, até achar. Só dá erro se nenhuma rede respondeu. */
 async function procurar(alvo, hex) {
+  let erro = null;
+  let respondeu = false;
+  for (const rede of REDES) {
+    try {
+      const achou = await procurarEm(rede, alvo, hex);
+      respondeu = true;
+      if (achou) return { ...achou, fonte: `${achou.fonte} (${rede.nome})`, rede: rede.nome };
+    } catch (e) { erro = e; }
+  }
+  if (!respondeu && erro) throw erro;
+  return null;
+}
+
+/** Procura a aeronave numa rede. hex = código já conhecido (segue por ele primeiro). */
+async function procurarEm(rede, alvo, hex) {
   const padrao = alvo === PSMGJ;
+  const vistos = new Set(); // não repete a consulta do mesmo código na mesma rede
+  const porHex = async (h) => {
+    if (vistos.has(h)) return undefined;
+    vistos.add(h);
+    return (await api(rede, `/hex/${h}`))[0];
+  };
   if (hex) {
-    const a = (await api(`/hex/${hex}`))[0];
+    const a = await porHex(hex);
     // largou a matrícula esperada? (só na PS-MGJ: evita seguir outra aeronave por engano)
     if (a && !(padrao && a.r && a.r !== 'PS-MGJ')) return { ac: a, fonte: FONTES.hex };
   }
   for (const [tipo, v] of buscasDe(alvo)) {
-    const a = (await api(`/${tipo}/${encodeURIComponent(v)}`))[0];
+    const a = (await api(rede, `/${tipo}/${encodeURIComponent(v)}`))[0];
     if (a) return { ac: a, fonte: FONTES[tipo] };
   }
   if (!padrao) return null;
   for (const h of HEX_CONHECIDOS) {
-    const a = (await api(`/hex/${h}`))[0];
+    const a = await porHex(h);
     if (a) return { ac: a, fonte: 'por um código já conhecido' };
   }
+  if (!rede.porTipo) return null;
   // último recurso: um único Bell 407 com código brasileiro e sem outra matrícula
-  const cands = (await api('/type/B407')).filter((a) => {
+  const cands = (await api(rede, '/type/B407')).filter((a) => {
     const n = parseInt(a.hex, 16);
     return n >= BRASIL[0] && n <= BRASIL[1] && (!a.r || a.r === 'PS-MGJ');
   });
