@@ -287,7 +287,7 @@
     const iProx = DIAS.findIndex((d) => d.dia && ordemDia(d.dia) > hj);
     const semVooHoje = comData.length && !comData.some((d) => ordemDia(d.dia) === hj) && ordemDia(comData[0].dia) < hj && iProx >= 0;
     const linhaSemVoo = semVooHoje ? `<li class="hoje sem-voo"><span class="d">${esc(hojeDDMM())}</span>
-        <span class="t">sem voo<span class="o">a viagem segue em ${esc(DIAS[iProx].dia)}</span></span></li>` : '';
+        <span class="t">nenhum trecho informado para hoje<span class="o">próxima data no plano: ${esc(DIAS[iProx].dia)}</span></span></li>` : '';
     const dias = DIAS.map((d, i) => (i === iProx ? linhaSemVoo : '') + (() => {
       const cls = !d.dia ? 'sem-data' : ordemDia(d.dia) < hj ? 'passado' : ordemDia(d.dia) === hj ? 'hoje' : '';
       const obs = d.pts.filter((p) => p.obs && p.obs !== 'saída').map((p) => `${p.cod}: ${p.obs}`);
