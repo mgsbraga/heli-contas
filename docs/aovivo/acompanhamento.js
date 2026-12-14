@@ -83,20 +83,58 @@
 
   // ---------- rastro real ----------
   const grupoRastro = L.layerGroup().addTo(mapa);
-  let rastro = []; // [t, lat, lon, alt]
+  const grupoPousos = L.layerGroup().addTo(mapa);
+  let rastro = []; // [t, lat, lon, alt] — só sinal ADS-B recebido de verdade
+  // pousos/decolagens confirmados por fora do ADS-B (Worker, chave POUSOS): ligam os trechos sem sinal
+  let pousos = null, pousosJSON = '';
+  function pontosPousos() {
+    if (!pousos?.voos?.length) return [];
+    const A = pousos.aeroportos || {}, pts = [];
+    pousos.voos.forEach((v) => {
+      if (v.de && A[v.de] && v.sai) pts.push([v.sai, A[v.de].lat, A[v.de].lon, null, { tipo: 'sai', cod: v.de, v }]);
+      if (v.para && A[v.para] && v.chega) pts.push([v.chega, A[v.para].lat, A[v.para].lon, null, { tipo: 'chega', cod: v.para, v }]);
+    });
+    return pts;
+  }
+  // rastro ADS-B + pousos em ordem de tempo; ponto de pouso tem o 5º campo
+  function caminho() {
+    const pp = pontosPousos();
+    return pp.length ? [...rastro, ...pp].sort((a, b) => a[0] - b[0]) : rastro;
+  }
+  const nomeAero = (cod) => pousos?.aeroportos?.[cod]?.nome || cod;
   function desenharRastro() {
     grupoRastro.clearLayers();
+    const pts = caminho();
     let trecho = [];
     const fechar = () => { if (trecho.length > 1) L.polyline(trecho, { pane: 'rastro', color: COR.vivo, weight: 3, opacity: .95, lineJoin: 'round', interactive: false }).addTo(grupoRastro); };
-    rastro.forEach((p, i) => {
-      const ant = rastro[i - 1];
-      if (ant && p[0] - ant[0] > FALHA) {
+    pts.forEach((p, i) => {
+      const ant = pts[i - 1];
+      // sem sinal (buraco no rastro) ou trecho ligado por um pouso: tracejado
+      if (ant && (p[0] - ant[0] > FALHA || p[4] || ant[4])) {
         fechar(); trecho = [];
         L.polyline([[ant[1], ant[2]], [p[1], p[2]]], { pane: 'rastro', color: COR.vivo, weight: 2, opacity: .6, dashArray: '4 6', interactive: false }).addTo(grupoRastro);
       }
       trecho.push([p[1], p[2]]);
     });
     fechar();
+  }
+  function desenharPousos() {
+    grupoPousos.clearLayers();
+    const porAero = {};
+    pontosPousos().forEach((p) => (porAero[p[4].cod] ||= []).push(p));
+    Object.entries(porAero).forEach(([cod, lista]) => {
+      const a = pousos.aeroportos[cod];
+      const linhas = lista.map(([t, , , , i]) => `${i.tipo === 'sai' ? 'saída' : 'chegada'} ${dia(t)} às ${hora(t)}${i.tipo === 'chega' && i.v.obs ? ` <span class="pp-mudo">(${esc(i.v.obs)})</span>` : ''}`);
+      L.circleMarker([a.lat, a.lon], { pane: 'rastro', radius: 3.6, color: COR.vivo, weight: 1.5, fillColor: COR.vivo, fillOpacity: .9 })
+        .bindPopup(`<span class="pp-cod">${esc(cod)}</span> · ${esc(a.nome)}<br>${linhas.join('<br>')}<br><span class="pp-mudo">pouso confirmado pelo ${esc(pousos.fonte || 'Flightradar24')}, sem sinal ADS-B nosso</span>`)
+        .addTo(grupoPousos);
+    });
+  }
+  // posição mais recente que se conhece: o último sinal ADS-B ou, se for mais novo, o último pouso/decolagem
+  function conhecida() {
+    const u = dados?.ultimo, pp = pontosPousos().sort((a, b) => a[0] - b[0]), p = pp[pp.length - 1];
+    if (p && (!u || p[0] > u.t)) return { t: p[0], lat: p[1], lon: p[2], pouso: p[4] };
+    return u ? { t: u.t, lat: u.lat, lon: u.lon, pouso: null } : null;
   }
 
   // dica ao passar o mouse sobre o rastro: hora e altitude do ponto mais próximo
@@ -105,15 +143,18 @@
   mapa.on('mousemove', (e) => {
     cancelAnimationFrame(quadroDica);
     quadroDica = requestAnimationFrame(() => {
-      if (!rastro.length) return;
+      const pts = caminho();
+      if (!pts.length) return;
       const alvo = e.containerPoint; let melhor = null;
-      for (const p of rastro) {
+      for (const p of pts) {
         const c = mapa.latLngToContainerPoint([p[1], p[2]]), d = (c.x - alvo.x) ** 2 + (c.y - alvo.y) ** 2;
         if (d < 100 && (!melhor || d < melhor.d)) melhor = { p, d };
       }
       if (!melhor) { mapa.closeTooltip(dica); return; }
-      const [t, lat, lon, alt] = melhor.p;
-      dica.setLatLng([lat, lon]).setContent(`${dia(t)} às ${hora(t)}<small>${alt == null ? 'altitude desconhecida' : alt === 0 ? 'no solo' : `${fmtN(alt)} pés`}</small>`);
+      const [t, lat, lon, alt, pouso] = melhor.p;
+      dica.setLatLng([lat, lon]).setContent(pouso
+        ? `${pouso.tipo === 'sai' ? 'Decolou de' : 'Pousou em'} ${esc(nomeAero(pouso.cod))} (${esc(pouso.cod)})<small>${dia(t)} às ${hora(t)} · ${esc(pousos.fonte || 'Flightradar24')}</small>`
+        : `${dia(t)} às ${hora(t)}<small>${alt == null ? 'altitude desconhecida' : alt === 0 ? 'no solo' : `${fmtN(alt)} pés`}</small>`);
       if (!mapa.hasLayer(dica)) dica.addTo(mapa);
     });
   });
@@ -144,12 +185,13 @@
   }
   function distanciaVoada() {
     let s = 0;
-    for (let i = 1; i < rastro.length; i++) s += km(rastro[i - 1][1], rastro[i - 1][2], rastro[i][1], rastro[i][2]);
+    const pts = caminho();
+    for (let i = 1; i < pts.length; i++) s += km(pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2]);
     return s;
   }
 
   function centrar() {
-    const u = dados?.ultimo; if (!u) return;
+    const u = conhecida(); if (!u) return;
     mapa.setView([u.lat, u.lon], Math.max(mapa.getZoom(), 8), { animate: true });
   }
   function verRota() {
@@ -159,7 +201,7 @@
   }
   function verVoo() {
     seguindo = false;
-    const pts = rastro.map((p) => [p[1], p[2]]);
+    const pts = caminho().map((p) => [p[1], p[2]]);
     if (dados?.ultimo) pts.push([dados.ultimo.lat, dados.ultimo.lon]);
     if (pts.length) mapa.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 10 });
     pintar();
@@ -193,14 +235,18 @@
       st === 'sem-sinal' ? `Sem sinal desde ${agora - u.t > 20 * 3600e3 ? dia(u.t) + ' ' : ''}${hora(u.t)}` :
       st === 'erro' ? 'Rastreio indisponível' : 'Aguardando sinal';
 
-    if (u) {
+    // pouso/decolagem confirmado mais novo que o último sinal ADS-B: a aeronave é mostrada no aeroporto
+    const k = conhecida(), pz = st !== 'vivo' ? k?.pouso : null;
+    const quando = (t) => `${agora - t > 20 * 3600e3 ? dia(t) + ' ' : ''}${hora(t)}`;
+    if (u || pz) {
       if (!mapa.hasLayer(marcaAeronave)) marcaAeronave.addTo(mapa);
-      marcaAeronave.setLatLng([u.lat, u.lon]);
+      marcaAeronave.setLatLng(pz ? [k.lat, k.lon] : [u.lat, u.lon]);
       const el = marcaAeronave.getElement();
       if (el) {
         el.classList.toggle('velho', st !== 'vivo');
-        el.querySelector('.gira').style.transform = `rotate(${u.rumo || 0}deg)`;
-        el.querySelector('.rot').innerHTML = `${esc(u.ident || (EH_PSMGJ ? 'PS-MGJ' : ALVO))}<br><span>${st !== 'vivo' ? `último sinal ${agora - u.t > 20 * 3600e3 ? dia(u.t) + ' ' : ''}${hora(u.t)}`
+        el.querySelector('.gira').style.transform = `rotate(${pz ? 0 : u.rumo || 0}deg)`;
+        el.querySelector('.rot').innerHTML = `${esc(u?.ident || (EH_PSMGJ ? 'PS-MGJ' : ALVO))}<br><span>${pz ? `${pz.tipo === 'sai' ? 'decolou de' : 'pousou em'} ${esc(pz.cod)} ${quando(k.t)}`
+          : st !== 'vivo' ? `último sinal ${quando(u.t)}`
           : u.solo ? 'no solo' : `${u.alt != null ? `${fmtN(u.alt)} pés` : '—'}${u.gs != null ? ` · ${fmtN(u.gs)} kt` : ''}`}</span>`;
       }
     }
@@ -209,17 +255,28 @@
     let aviso;
     if (st === 'aguardando') aviso = `<div class="p-aviso">Ainda não chegou nenhum sinal de <b>${esc(nome)}</b>. A posição aparece sozinha quando o transponder ligar.</div>`;
     else if (st === 'erro' && !u) aviso = `<div class="p-aviso sem-sinal">Não foi possível consultar o sinal agora (${esc(erroRede || dados?.erro || '')}). Tento de novo a cada ${BUSCA / 1000} s.</div>`;
+    else if (pz) {
+      const nomeK = `${esc(nomeAero(pz.cod))} (${esc(pz.cod)})`;
+      const oque = pz.tipo === 'sai'
+        ? `decolou de ${nomeK} às ${hora(k.t)} de ${dia(k.t)}${pz.v.para ? ` para ${esc(nomeAero(pz.v.para))} (${esc(pz.v.para)})` : ', destino ainda não informado'}`
+        : `pousou em ${nomeK} às ${hora(k.t)} de ${dia(k.t)}`;
+      aviso = `<div class="p-aviso sem-sinal"><b>Sem sinal ADS-B${u ? ` desde ${dia(u.t)} às ${hora(u.t)}` : ''}</b>.
+        Pelo ${esc(pousos.fonte || 'Flightradar24')}, a PS-MGJ ${oque}.
+        Os trechos sem sinal aparecem tracejados, ligando os aeroportos (linha reta, não o caminho exato).</div>`;
+    }
     else if (st === 'vivo') aviso = `<div class="p-aviso vivo"><b>Ao vivo</b> · posição de há ${ha(agora - u.t)}${perto(u.lat, u.lon) ? `, ${esc(perto(u.lat, u.lon))}` : ''}.</div>`;
     else aviso = `<div class="p-aviso sem-sinal"><b>Sem sinal há ${ha(agora - u.t)}</b> · última posição às ${hora(u.t)}${agora - u.t > 20 * 3600e3 ? ` de ${dia(u.t)}` : ''}${perto(u.lat, u.lon) ? `, ${esc(perto(u.lat, u.lon))}` : ''}.
       ${u.solo || (u.alt != null && u.alt < 300) ? 'Pelo último sinal estava pousando ou no solo.' : 'Em boa parte da rota não há antena por perto (mar do Caribe, Guianas, interior do Brasil); o sinal volta sozinho.'}</div>`;
 
     const voado = distanciaVoada();
+    // com pouso mais novo, altitude/velocidade/rumo do último sinal ADS-B já não dizem nada: ficam fora
     const grade = u ? `<div class="p-grade">
-        <div><div class="k">Altitude</div><div class="v">${u.solo ? 'no solo' : u.alt != null ? `${fmtN(u.alt)}<small>pés</small>` : '—'}</div></div>
+        ${pz ? '' : `<div><div class="k">Altitude</div><div class="v">${u.solo ? 'no solo' : u.alt != null ? `${fmtN(u.alt)}<small>pés</small>` : '—'}</div></div>
         <div><div class="k">Velocidade</div><div class="v">${u.gs != null ? `${fmtN(u.gs)}<small>kt · ${fmtN(u.gs * 1.852)} km/h</small>` : '—'}</div></div>
-        <div><div class="k">Rumo</div><div class="v">${u.rumo != null ? `${fmtN(u.rumo)}°<small>${rumoTexto(u.rumo)}</small>` : '—'}</div></div>
-        <div><div class="k">Último sinal</div><div class="v">${hora(u.t)}<small>${dia(u.t)}</small></div></div>
-        <div class="largo"><div class="k">Posição</div><div class="v mono">${fmtN(u.lat, 4)}, ${fmtN(u.lon, 4)}</div></div>
+        <div><div class="k">Rumo</div><div class="v">${u.rumo != null ? `${fmtN(u.rumo)}°<small>${rumoTexto(u.rumo)}</small>` : '—'}</div></div>`}
+        <div><div class="k">${pz ? 'Último sinal ADS-B' : 'Último sinal'}</div><div class="v">${hora(u.t)}<small>${dia(u.t)}</small></div></div>
+        ${pz ? `<div><div class="k">${pz.tipo === 'sai' ? 'Decolou de' : 'Pousou em'}</div><div class="v">${esc(pz.cod)}<small>${hora(k.t)} · ${dia(k.t)}</small></div></div>`
+          : `<div class="largo"><div class="k">Posição</div><div class="v mono">${fmtN(u.lat, 4)}, ${fmtN(u.lon, 4)}</div></div>`}
         <div><div class="k">Voado</div><div class="v">${rastro.length > 1 ? `≈ ${fmtN(voado)}<small>km</small>` : '—'}</div></div>
         <div><div class="k">Desde</div><div class="v">${rastro.length ? `${dia(rastro[0][0])}<small>${hora(rastro[0][0])}</small>` : '—'}</div></div>
       </div>` : '';
@@ -252,8 +309,11 @@
       </div>
       <div class="p-sec"><h3>Plano do traslado</h3><ul class="dias">${dias}</ul></div>
       <div class="p-sec"><h3>Legenda</h3><div class="legenda">
-        <span><i></i>voado (sinal ADS-B)</span><span><i class="falha"></i>trecho sem sinal</span><span><i class="plano"></i>rota planejada</span></div></div>
-      <div class="p-rodape">Sinal ADS-B recebido por antenas voluntárias (adsb.lol), guardado a cada minuto. Atualiza sozinho a cada ${BUSCA / 1000} s.
+        <span><i></i>voado (sinal ADS-B)</span><span><i class="falha"></i>trecho sem sinal${pousos?.voos?.length ? ' (reta entre aeroportos)' : ''}</span>
+        ${pousos?.voos?.length ? `<span><i class="pouso"></i>pouso confirmado (${esc(pousos.fonte || 'Flightradar24')})</span>` : ''}
+        <span><i class="plano"></i>rota planejada</span></div></div>
+      <div class="p-rodape">Sinal ADS-B recebido por antenas voluntárias (adsb.lol e adsb.fi), guardado a cada minuto. Atualiza sozinho a cada ${BUSCA / 1000} s.
+        ${pousos?.voos?.length ? `Pousos e decolagens sem sinal: ${esc(pousos.fonte || 'Flightradar24')}, conferido em ${dia(pousos.atualizado)} às ${hora(pousos.atualizado)}.` : ''}
         Horários de Brasília.${EH_PSMGJ ? ' Ver também no <a href="https://globe.adsbexchange.com/?icao=e4a79c" target="_blank" rel="noopener">ADS-B Exchange</a>.' : ''}</div>`;
     if (html !== htmlAnt) { corpo.innerHTML = html; htmlAnt = html; }
   }
@@ -286,8 +346,11 @@
       const d = await r.json();
       erroRede = null; dados = d;
       const novos = (d.rastro || []).filter((p) => !rastro.length || p[0] > rastro[rastro.length - 1][0]);
-      if (novos.length) { rastro.push(...novos); desenharRastro(); }
-      if (!enquadrado) { enquadrado = true; if (d.ultimo) verVoo(); }
+      const pj = JSON.stringify(d.pousos || null), mudouPousos = pj !== pousosJSON;
+      if (mudouPousos) { pousosJSON = pj; pousos = d.pousos || null; desenharPousos(); }
+      if (novos.length) rastro.push(...novos);
+      if (novos.length || mudouPousos) desenharRastro();
+      if (!enquadrado) { enquadrado = true; if (d.ultimo || pousos?.voos?.length) verVoo(); }
       else if (seguindo) centrar();
     } catch (err) {
       erroRede = location.protocol === 'file:' ? 'abra pelo servidor local (127.0.0.1:8780)' : String(err.message || err);

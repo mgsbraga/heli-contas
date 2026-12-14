@@ -78,6 +78,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); 
 .legenda i { width: 26px; height: 0; border-top: 2.5px solid var(--vivo); flex: none; }
 .legenda i.falha { border-top: 2px dashed var(--vivo); opacity: .7; }
 .legenda i.plano { border-top: 2px dashed var(--ouro); }
+.legenda i.pouso { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--vivo); margin: 0 9px; }
 .p-rodape { margin-top: 18px; font-size: 11px; color: var(--txt-3); line-height: 1.55; }
 .p-rodape a { color: var(--txt-2); }
 

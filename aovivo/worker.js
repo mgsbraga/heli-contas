@@ -8,7 +8,8 @@
  *  - A cada minuto (cron) procura a aeronave e, se houver posição nova, grava no KV RASTRO.
  *    Só grava quando há ponto novo: com a aeronave parada ou sem sinal, nada é escrito
  *    (o plano gratuito permite 1.000 gravações por dia; um dia inteiro de voo dá ~600).
- *  - GET /ao-vivo devolve a última posição e o rastro (com ?desde=<ms>, só os pontos novos).
+ *  - GET /ao-vivo devolve a última posição e o rastro (com ?desde=<ms>, só os pontos novos),
+ *    mais os pousos confirmados por fora do ADS-B (chave POUSOS, sempre inteira).
  *  - GET /ao-vivo?alvo=GLO2116 (teste): consulta na hora e não guarda nada.
  *
  * Os dados de ADS-B já são públicos (qualquer site de radar mostra o mesmo); aqui não há segredo.
@@ -30,6 +31,11 @@ let PADRAO = PSMGJ; // env.ALVO troca o alvo acompanhado (só para teste local: 
 const HEX_CONHECIDOS = ['e4a79c'];
 const BRASIL = [0xe40000, 0xe7ffff]; // faixa de códigos de transponder do Brasil
 const MAX_PONTOS = 20000;
+// Pousos e decolagens confirmados por fora do ADS-B (ex.: lidos no Flightradar24), para ligar no mapa
+// os trechos em que nenhuma antena gratuita recebeu sinal. Gravado à mão no KV (chave POUSOS):
+//   { fonte, atualizado, voos: [{ de, para, sai, chega, obs? }], aeroportos: { COD: { nome, lat, lon } } }
+// O cron nunca mexe nele; o rastro ADS-B continua só com pontos recebidos de verdade.
+const POUSOS = 'POUSOS';
 const ORIGENS = ['https://notas.helieagle.com.br', 'https://portal.helieagle.com.br', 'http://127.0.0.1:8780'];
 
 function buscasDe(alvo) {
@@ -152,8 +158,8 @@ export default {
     const agora = Date.now();
     try {
       if (alvo === PADRAO) {
-        const e = await lerEstado(env);
-        return json(req, { alvo, agora, hex: e.hex, fonte: e.fonte, ultimo: e.ultimo, erro: null, rastro: e.rastro.filter((p) => p[0] > desde) });
+        const [e, pousos] = await Promise.all([lerEstado(env), env.RASTRO.get(POUSOS, 'json')]);
+        return json(req, { alvo, agora, hex: e.hex, fonte: e.fonte, ultimo: e.ultimo, erro: null, rastro: e.rastro.filter((p) => p[0] > desde), pousos });
       }
       // teste com outra aeronave: na hora, sem guardar (o rastro é montado pela própria página)
       const achou = await procurar(alvo, null);

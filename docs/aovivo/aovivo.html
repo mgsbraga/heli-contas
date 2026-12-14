@@ -11,7 +11,7 @@
      Código vindo de 07_Prototipos/acompanhamento/ (acompanhamento.js/.css são cópias de lá). -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
   integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<link rel="stylesheet" href="acompanhamento.css?v=0bfb750505">
+<link rel="stylesheet" href="acompanhamento.css?v=4bfc3cca7e">
 <style>
   :root { --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   header.top { position: fixed; top: 0; left: 0; right: 0; z-index: 1100; background: #0a0e13; border-bottom: 1px solid #18222d; font: 400 14px/1.55 var(--sans); }
@@ -74,7 +74,7 @@
       cabecalho(dados.cab || {});
       medirTopo();
       addEventListener('resize', medirTopo);
-      await carregar('acompanhamento.js?v=694e1efe19');
+      await carregar('acompanhamento.js?v=70f6aa76e4');
     } catch (e) {
       console.error(e);
       document.body.innerHTML = '<p class="falha">Não foi possível montar o acompanhamento nesta página. Recarregue o site e tente de novo.</p>';
